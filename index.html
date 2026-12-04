@@ -1796,25 +1796,33 @@ break;case"<bookViews":;case"<bookViews>":;case"</bookViews>":break;case"<workbo
         + (o.hr ? '<w:pBdr><w:bottom w:val="single" w:sz="6" w:space="6" w:color="A0A0A0"/></w:pBdr>' : '')
         + (o.shd ? `<w:shd w:val="clear" w:color="auto" w:fill="${o.shd}"/>` : '')
         + (o.sp ? `<w:spacing w:before="${o.sp[0]}" w:after="${o.sp[1]}"/>` : '')
-        + (o.ind ? '<w:ind w:left="240" w:hanging="240"/>' : '');
+        + (o.ind ? '<w:ind w:left="240" w:hanging="240"/>' : '')
+        + (o.jc ? `<w:jc w:val="${o.jc}"/>` : '');
       return `<w:p><w:pPr>${ppr}</w:pPr>${[].concat(runs).map(r => run(r, sz)).join('')}</w:p>`;
     };
     const H1 = t => P([t], { style: 'Heading1', keep: true, sz: 40 });
     const H2 = t => P([{ t, color: '006B3F', b: true, sz: 30 }], { style: 'Heading2', keep: true, sz: 30 });
     const box = (on) => ({ t: on ? '☑' : '☐', sym: true });
+    // ช่องตาราง: runs เป็นข้อความ, { paras } = รายการหัวข้อย่อย, { lines } = หลายบรรทัดจัดกลาง
+    // o: head, alt, center (จัดกลาง), vMerge ('restart' | 'continue' = ผสานช่องแนวตั้ง)
     const cell = (runs, w, o = {}) => {
       const fill = o.head ? '0E2A22' : o.alt ? 'F3F8F5' : null;
-      const multi = runs && runs.paras;
-      const rr = multi ? [] : [].concat(runs).map(r => typeof r === 'string' ? { t: r } : r)
+      const multi = runs && runs.paras, lines = runs && runs.lines;
+      const jc = o.center || lines ? 'center' : null;
+      const rr = multi || lines ? [] : [].concat(runs).map(r => typeof r === 'string' ? { t: r } : r)
         .map(r => o.head ? { ...r, b: true, color: 'FFFFFF' } : r);
-      const body = multi ? runs.paras.map(pr => P(['• ', ...[].concat(pr)], { sp: [30, 30], sz: 19, ind: true })).join('') : P(rr, { sp: [60, 60], sz: 19 });
-      return `<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/><w:tcBorders>${['top', 'left', 'bottom', 'right'].map(s => `<w:${s} w:val="single" w:sz="6" w:space="0" w:color="9FB8AE"/>`).join('')}</w:tcBorders>${fill ? `<w:shd w:val="clear" w:color="auto" w:fill="${fill}"/>` : ''}<w:tcMar><w:top w:w="60" w:type="dxa"/><w:left w:w="100" w:type="dxa"/><w:bottom w:w="60" w:type="dxa"/><w:right w:w="100" w:type="dxa"/></w:tcMar><w:vAlign w:val="${multi ? 'top' : 'center'}"/></w:tcPr>${body}</w:tc>`;
+      const body = multi ? runs.paras.map(pr => P(['• ', ...[].concat(pr)], { sp: [30, 30], sz: 19, ind: true })).join('')
+        : lines ? runs.lines.map(l => P([].concat(l), { sp: [20, 20], sz: 19, jc })).join('')
+        : P(rr, { sp: [60, 60], sz: 19, jc });
+      return `<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/>${o.vMerge ? `<w:vMerge${o.vMerge === 'restart' ? ' w:val="restart"' : ''}/>` : ''}<w:tcBorders>${['top', 'left', 'bottom', 'right'].map(s => `<w:${s} w:val="single" w:sz="6" w:space="0" w:color="9FB8AE"/>`).join('')}</w:tcBorders>${fill ? `<w:shd w:val="clear" w:color="auto" w:fill="${fill}"/>` : ''}<w:tcMar><w:top w:w="60" w:type="dxa"/><w:left w:w="100" w:type="dxa"/><w:bottom w:w="60" w:type="dxa"/><w:right w:w="100" w:type="dxa"/></w:tcMar><w:vAlign w:val="${multi ? 'top' : 'center'}"/></w:tcPr>${body}</w:tc>`;
     };
-    const table = (widths, head, rows) => {
+    // ช่องในแถวใส่ได้ทั้งข้อความ หรือ { c: ข้อความ, o: ตัวเลือกช่อง } · opt.headCenter = จัดหัวตารางกลาง
+    const table = (widths, head, rows, opt = {}) => {
       const total = widths.reduce((a, b) => a + b, 0);
+      const unwrap = c => c && c.o && 'c' in c ? c : { c, o: {} };
       return `<w:tbl><w:tblPr><w:tblW w:w="${total}" w:type="dxa"/><w:tblLayout w:type="fixed"/><w:tblLook w:val="04A0" w:firstRow="1" w:lastRow="0" w:firstColumn="1" w:lastColumn="0" w:noHBand="0" w:noVBand="1"/></w:tblPr><w:tblGrid>${widths.map(w => `<w:gridCol w:w="${w}"/>`).join('')}</w:tblGrid>`
-        + `<w:tr><w:trPr><w:tblHeader/><w:cantSplit/></w:trPr>${head.map((h, i) => cell(h, widths[i], { head: true })).join('')}</w:tr>`
-        + rows.map((r, k) => `<w:tr><w:trPr><w:cantSplit/></w:trPr>${r.map((c, i) => cell(c, widths[i], { alt: k % 2 === 1 })).join('')}</w:tr>`).join('')
+        + `<w:tr><w:trPr><w:tblHeader/><w:cantSplit/></w:trPr>${head.map((h, i) => cell(h, widths[i], { head: true, center: opt.headCenter })).join('')}</w:tr>`
+        + rows.map((r, k) => `<w:tr><w:trPr><w:cantSplit/></w:trPr>${r.map((x, i) => { const { c, o } = unwrap(x); return cell(c, widths[i], { alt: k % 2 === 1 && !o.vMerge, ...o }); }).join('')}</w:tr>`).join('')
         + '</w:tbl>';
     };
     const fill = t => ({ t, hl: true });
@@ -1867,14 +1875,15 @@ break;case"<bookViews":;case"<bookViews>":;case"</bookViews>":break;case"<workbo
 
       out.push(H2('ข้อมูลทั่วไปของโรงพยาบาล'));
       const v = (x, ph) => x ? [x] : [fill(ph)];
-      out.push(table([4480, 4880], ['รายการ', 'ข้อมูล'], [
+      // คอลัมน์ขวาผสานทุกแถว เว้นว่างไว้วางตราสัญลักษณ์โรงพยาบาล
+      const logo = i => ({ c: [''], o: { vMerge: i === 0 ? 'restart' : 'continue' } });
+      out.push(table([3230, 3420, 2710], ['รายการ', 'ข้อมูล', 'ตราสัญลักษณ์โรงพยาบาล'], [
         ['โรงพยาบาล', v(f.hosp, '(ชื่อโรงพยาบาล)')],
-        ['ตราสัญลักษณ์โรงพยาบาล', [fill('(แนบตราสัญลักษณ์ของ รพ.)')]],
         ['ขนาด', f.beds ? [`${f.beds} เตียง`] : [fill('…… เตียง')]],
         ['จำนวนผู้ป่วยนอก', f.opd ? [`${f.opd} คนต่อวัน`] : [fill('…… คนต่อวัน')]],
         ['จำนวนผู้ป่วยใน', f.ipd ? [`${f.ipd} คนต่อวัน`] : [fill('…… คนต่อวัน')]],
         ['จำนวนบุคลากรใน รพ.', f.staff ? [`${f.staff} คน`] : [fill('…… คน')]]
-      ]));
+      ].map((row, i) => [...row, logo(i)]), { headCenter: true }));
 
       out.push(H2('คาร์บอนฟุตพริ้นท์ของโรงพยาบาล'));
       const pass = redPc >= f.goal;
@@ -1932,26 +1941,26 @@ break;case"<bookViews":;case"<bookViews>":;case"</bookViews>":break;case"<workbo
         out.push(P([{ t: 'ขั้นตอนการดำเนินโครงการ (วงจร PDCA)', b: true }, { t: ' (ร่างจากผลตรวจและมาตรการที่แนะนำ ปรับให้ตรงกับที่ดำเนินการจริง)', hl: true }], { style: 'NormalWeb', keep: true }));
         const dpTxt = g.base > 0 ? `${d >= 0 ? 'ลดลง' : 'เพิ่มขึ้น'}ร้อยละ ${pc(Math.abs(dp))}` : 'ยังเทียบปีฐานไม่ได้';
         const pdca = [
-          [{ t: 'P – Plan', b: true }, { t: 'วางแผน' }, {
+          [{ lines: [{ t: 'P – Plan', b: true }, 'วางแผน'] }, {
             paras: [
               [`วิเคราะห์ข้อมูลการปล่อยจาก${g.name}ในไฟล์ V10 ย้อนหลัง 12 เดือน เพื่อหาหน่วยงาน ช่วงเวลา หรือกิจกรรมที่ปล่อยสูง (ปีฐาน ${BF} = ${kg(g.base)} kgCO2e)`],
               [`กำหนดเป้าหมายลดร้อยละ ${p.target} จากปีฐาน และมอบหมายผู้รับผิดชอบหลัก (${g.owner})`],
               ['จัดทำแผนมาตรการ ระยะเวลา และงบประมาณ เสนอคณะทำงานโรงพยาบาลคาร์บอนต่ำ']
             ] }],
-          [{ t: 'D – Do', b: true }, { t: 'ลงมือทำ' }, { paras: [...g.m.map(m => [m]), ['สื่อสารมาตรการให้บุคลากรทุกหน่วยงานรับทราบและมีส่วนร่วม']] }],
-          [{ t: 'C – Check', b: true }, { t: 'ตรวจสอบ' }, {
+          [{ lines: [{ t: 'D – Do', b: true }, 'ลงมือทำ'] }, { paras: [...g.m.map(m => [m]), ['สื่อสารมาตรการให้บุคลากรทุกหน่วยงานรับทราบและมีส่วนร่วม']] }],
+          [{ lines: [{ t: 'C – Check', b: true }, 'ตรวจสอบ'] }, {
             paras: [
               [`บันทึกข้อมูล${g.name}รายเดือนลงไฟล์ V10 จากหลักฐานจริง (ใบเสร็จ บิล หรือการชั่ง/จดมิเตอร์)`],
               ['ติดตามผลเทียบปีฐานทุกเดือน และรายงานความก้าวหน้าต่อคณะทำงานทุกไตรมาส'],
               [`ผลปีงบ ${LF}: ${dpTxt} เทียบปีฐาน (เป้าหมายร้อยละ ${p.target}) · ${ok ? 'บรรลุเป้าหมาย' : 'ยังไม่บรรลุเป้าหมาย'}`]
             ] }],
-          [{ t: 'A – Act', b: true }, { t: 'ปรับปรุง' }, {
+          [{ lines: [{ t: 'A – Act', b: true }, 'ปรับปรุง'] }, {
             paras: ok
               ? [['สรุปบทเรียนและกำหนดมาตรการที่ได้ผลเป็นแนวปฏิบัติของโรงพยาบาล'], ['ขยายผลไปยังหน่วยงานอื่น และพิจารณาเพิ่มเป้าหมายในปีงบถัดไป']]
               : [['วิเคราะห์สาเหตุที่ยังไม่บรรลุเป้าหมาย และปรับมาตรการให้เหมาะสม'], [`เริ่มดำเนินการตั้งแต่ต้นปีงบ (ต.ค.) และติดตามถี่ขึ้นเป็นรายเดือน`]]
           }]
         ];
-        out.push(table([1500, 1300, 6560], ['ขั้นตอน', 'ความหมาย', 'กิจกรรมที่ดำเนินการ'], pdca));
+        out.push(table([1600, 7760], ['ขั้นตอน', 'กิจกรรมที่ดำเนินการ'], pdca));
         out.push(P([{ t: 'ผลการดำเนินโครงการ', b: true }], { style: 'NormalWeb', keep: true }));
         const res = g.base > 0
           ? [`การปล่อยจาก${g.name} ปีงบ ${LF} = ${kg(g.last)} kgCO2e เทียบปีฐาน ${BF} = ${kg(g.base)} kgCO2e · `,
